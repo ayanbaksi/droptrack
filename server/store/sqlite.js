@@ -5,6 +5,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { TABLES, checkFields } from './columns.js';
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -165,22 +166,12 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 CREATE INDEX IF NOT EXISTS push_target ON push_subscriptions (scope, target_id);
 `;
 
-// Column maps: camelCase field -> [column, type]. Types: t text, i integer, r real, b boolean, j json.
-const cols = (spec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, [k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()), t]]));
-const TABLES = {
-  shops: cols({ id: 't', code: 't', name: 't', address: 't', lat: 'r', lng: 'r', timezone: 't', dispatcherKeyHash: 't', handlingSec: 'i', batchSize: 'i', linkExpiryMin: 'i', autoAssign: 'b', mapMode: 't', isDemo: 'b', nextNumber: 'i', createdAt: 'i', keyRotatedAt: 'i', pinsRotatedAt: 'i' }),
-  riders: cols({ id: 't', shopId: 't', name: 't', vehicle: 't', colorIndex: 'i', pinHash: 't', status: 't', active: 'b', lat: 'r', lng: 'r', accuracy: 'r', heading: 'r', lastFixAt: 'i', speedMps: 'r', shiftStartedAt: 'i', simulated: 'b', createdAt: 'i' }),
-  orders: cols({
-    id: 't', shopId: 't', number: 'i', customerName: 't', address: 't', lat: 'r', lng: 'r', items: 't', notes: 't', payment: 't', codAmount: 'i', priority: 't', promisedAt: 'i', status: 't', riderId: 't', stopSeq: 'i', trackToken: 't', handoffCode: 't', handoffAttempts: 'i', handoffLocked: 'b', etaAt: 'i', late: 'b', lateNotified: 'b', nearbyNotified: 'b', distanceM: 'r', createdAt: 'i', assignedAt: 'i', pickedUpAt: 'i', deliveredAt: 'i', closedAt: 'i', deliveredLate: 'b', failReason: 't', cancelReason: 't', rating: 'i', ratingComment: 't', ratedAt: 'i', hasPhoto: 'b', updatedAt: 'i',
-  }),
-  order_events: cols({ id: 'i', orderId: 't', type: 't', status: 't', actor: 't', note: 't', lat: 'r', lng: 'r', at: 'i' }),
-  messages: cols({ id: 'i', orderId: 't', sender: 't', body: 't', at: 'i' }),
-};
-
 const encode = (type, v) => {
   if (v === undefined || v === null) return null;
   if (type === 'b') return v ? 1 : 0;
   if (type === 'j') return JSON.stringify(v);
+  // Integer columns hold whole numbers (times in ms, counts); round a computed fraction.
+  if (type === 'i' && typeof v === 'number' && !Number.isInteger(v)) return Math.round(v);
   return v;
 };
 const decode = (type, v) => {
@@ -207,9 +198,7 @@ export function createSqliteStore(file = ':memory:') {
     for (const [k, [c, t]] of Object.entries(TABLES[table])) out[k] = decode(t, row[c]);
     return out;
   };
-  const check = (table, obj) => {
-    for (const k of Object.keys(obj)) if (!TABLES[table][k]) throw new Error(`${table}: unknown field "${k}"`);
-  };
+  const check = checkFields;
   const insert = (table, obj) => {
     check(table, obj);
     const keys = Object.keys(obj);
@@ -222,6 +211,17 @@ export function createSqliteStore(file = ':memory:') {
     if (!keys.length) return;
     const sql = `UPDATE ${table} SET ${keys.map((k) => `${TABLES[table][k][0]} = ?`).join(', ')} WHERE id = ?`;
     q(sql).run(...keys.map((k) => encode(TABLES[table][k][1], patch[k])), id);
+  };
+  const updateIf = (id, expect, patch) => {
+    check('orders', expect);
+    check('orders', patch);
+    const keys = Object.keys(patch).filter((k) => k !== 'id');
+    const exp = Object.keys(expect);
+    const cond = exp.map((k) => ` AND ${TABLES.orders[k][0]} IS ?`).join('');
+    const expArgs = exp.map((k) => encode(TABLES.orders[k][1], expect[k]));
+    if (!keys.length) return Boolean(q(`SELECT 1 FROM orders WHERE id = ?${cond}`).get(id, ...expArgs));
+    const sql = `UPDATE orders SET ${keys.map((k) => `${TABLES.orders[k][0]} = ?`).join(', ')} WHERE id = ?${cond}`;
+    return Number(q(sql).run(...keys.map((k) => encode(TABLES.orders[k][1], patch[k])), id, ...expArgs).changes) > 0;
   };
   const one = (table, sql, ...args) => fromRow(table, q(sql).get(...args));
   const many = (table, sql, ...args) => q(sql).all(...args).map((r) => fromRow(table, r));
@@ -238,6 +238,8 @@ export function createSqliteStore(file = ':memory:') {
   };
 
   return {
+    engine: 'sqlite',
+
     // ---------------------------------------------------------------- settings
     async getSetting(key) {
       const row = q('SELECT value FROM settings WHERE key = ?').get(key);
@@ -255,16 +257,20 @@ export function createSqliteStore(file = ':memory:') {
     getShop: async (id) => one('shops', 'SELECT * FROM shops WHERE id = ?', id),
     getShopByCode: async (code) => one('shops', 'SELECT * FROM shops WHERE code = ?', String(code ?? '').toUpperCase()),
     getShopByKeyHash: async (hash) => one('shops', 'SELECT * FROM shops WHERE dispatcher_key_hash = ?', hash),
-    listShops: async () => many('shops', 'SELECT * FROM shops ORDER BY created_at'),
+    listShops: async () => many('shops', 'SELECT * FROM shops ORDER BY created_at, id'),
     async updateShop(id, patch) {
       update('shops', id, patch);
       return this.getShop(id);
     },
-    /** Atomically hands out the shop's next order number (#1001, #1002, ...). */
-    async nextOrderNumber(shopId) {
+    /**
+     * Atomically hands out the shop's next order number (#1001, #1002, ...). With `count` it
+     * reserves a block of that many consecutive numbers and returns the first.
+     */
+    async nextOrderNumber(shopId, count = 1) {
       return tx(() => {
         const row = q('SELECT next_number FROM shops WHERE id = ?').get(shopId);
-        q('UPDATE shops SET next_number = next_number + 1 WHERE id = ?').run(shopId);
+        if (!row) throw new Error(`shops: no shop "${shopId}"`);
+        q('UPDATE shops SET next_number = next_number + ? WHERE id = ?').run(count, shopId);
         return Number(row.next_number);
       });
     },
@@ -318,7 +324,7 @@ export function createSqliteStore(file = ':memory:') {
       }
       if (from != null) where.push('created_at >= ?') && args.push(from);
       if (to != null) where.push('created_at < ?') && args.push(to);
-      return many('orders', `SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`, ...args, limit);
+      return many('orders', `SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY created_at DESC, rowid DESC LIMIT ?`, ...args, limit);
     },
     async listRiderOrders(riderId, { statuses } = {}) {
       const args = [riderId];
@@ -327,17 +333,66 @@ export function createSqliteStore(file = ':memory:') {
         filter = `AND status IN (${statuses.map(() => '?').join(', ')})`;
         args.push(...statuses);
       }
-      return many('orders', `SELECT * FROM orders WHERE rider_id = ? ${filter} ORDER BY COALESCE(stop_seq, 9999), created_at`, ...args);
+      return many('orders', `SELECT * FROM orders WHERE rider_id = ? ${filter} ORDER BY COALESCE(stop_seq, 9999), created_at, rowid`, ...args);
     },
     async updateOrder(id, patch) {
       update('orders', id, patch);
       return this.getOrder(id);
+    },
+    /**
+     * Compare-and-set: applies `patch` only if every field in `expect` still has the given
+     * value (null matches NULL). Returns the updated order, or null if it had changed.
+     */
+    async updateOrderIf(id, expect, patch) {
+      return tx(() => (updateIf(id, expect, patch) ? one('orders', 'SELECT * FROM orders WHERE id = ?', id) : null));
+    },
+    /**
+     * Assigns an order to a rider in one transaction: checks the rider's load (orders in
+     * `loadStatuses`, this one excluded) against `maxLoad` (null skips the check), then
+     * applies `patch` plus the rider id if the order still matches `expect`.
+     * Returns { order } or { error: 'batch_full' | 'conflict' }.
+     */
+    async assignOrder(orderId, riderId, { expect = {}, patch = {}, maxLoad = null, loadStatuses = [] } = {}) {
+      return tx(() => {
+        if (maxLoad != null && loadStatuses.length) {
+          const { n } = q(`SELECT COUNT(*) AS n FROM orders WHERE rider_id = ? AND id <> ? AND status IN (${loadStatuses.map(() => '?').join(', ')})`).get(riderId, orderId, ...loadStatuses);
+          if (Number(n) >= maxLoad) return { error: 'batch_full' };
+        }
+        if (!updateIf(orderId, expect, { ...patch, riderId })) return { error: 'conflict' };
+        return { order: one('orders', 'SELECT * FROM orders WHERE id = ?', orderId) };
+      });
+    },
+    /**
+     * Checks a handoff code with the order locked: `judge(order)` (synchronous) returns
+     * { ok, attempts, locked, ... }; on a failure the new attempt count and lock are saved in
+     * the same transaction, so parallel guesses can't share an attempt.
+     * Returns { order (as it was before), result }, or null if there is no such order.
+     */
+    async recordHandoffAttempt(orderId, judge, at) {
+      return tx(() => {
+        const order = one('orders', 'SELECT * FROM orders WHERE id = ?', orderId);
+        if (!order) return null;
+        const result = judge(order);
+        if (!result.ok) update('orders', orderId, { handoffAttempts: result.attempts, handoffLocked: result.locked, updatedAt: at });
+        return { order, result };
+      });
+    },
+    /** Bulk insert (the demo history). */
+    async createOrders(orders) {
+      tx(() => {
+        for (const o of orders) insert('orders', o);
+      });
     },
 
     // ---------------------------------------------------------------- timeline
     async addEvent(e) {
       const { lastInsertRowid } = insert('order_events', e);
       return { ...e, id: Number(lastInsertRowid) };
+    },
+    async addEvents(events) {
+      tx(() => {
+        for (const e of events) insert('order_events', e);
+      });
     },
     listEvents: async (orderId) => many('order_events', 'SELECT * FROM order_events WHERE order_id = ? ORDER BY at, id', orderId),
 
@@ -360,8 +415,15 @@ export function createSqliteStore(file = ':memory:') {
     async addRiderDistance(riderId, day, meters) {
       q('INSERT INTO rider_days (rider_id, day, distance_m) VALUES (?, ?, ?) ON CONFLICT(rider_id, day) DO UPDATE SET distance_m = distance_m + excluded.distance_m').run(riderId, day, meters);
     },
+    /** Bulk version of addRiderDistance: rows of { riderId, day, meters }. */
+    async addRiderDistances(rows) {
+      const st = q('INSERT INTO rider_days (rider_id, day, distance_m) VALUES (?, ?, ?) ON CONFLICT(rider_id, day) DO UPDATE SET distance_m = distance_m + excluded.distance_m');
+      tx(() => {
+        for (const r of rows) st.run(r.riderId, r.day, r.meters);
+      });
+    },
     async listRiderDays(shopId, fromDay, toDay) {
-      return q('SELECT d.rider_id, d.day, d.distance_m FROM rider_days d JOIN riders r ON r.id = d.rider_id WHERE r.shop_id = ? AND d.day >= ? AND d.day <= ? ORDER BY d.day')
+      return q('SELECT d.rider_id, d.day, d.distance_m FROM rider_days d JOIN riders r ON r.id = d.rider_id WHERE r.shop_id = ? AND d.day >= ? AND d.day <= ? ORDER BY d.day, d.rider_id')
         .all(shopId, fromDay, toDay)
         .map((r) => ({ riderId: r.rider_id, day: r.day, distanceM: r.distance_m }));
     },

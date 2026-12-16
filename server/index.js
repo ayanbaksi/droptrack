@@ -1,4 +1,4 @@
-import { createSqliteStore } from './store/sqlite.js';
+import { openStore } from './store/index.js';
 import { createApp } from './app.js';
 import { readConfig } from './config.js';
 import { seedDemo, DEMO_SHOP_CODE, DEMO_DISPATCHER_KEY } from './demo/seed.js';
@@ -6,9 +6,7 @@ import { createSimulator } from './demo/simulator.js';
 import { RIDERS } from './demo/data.js';
 
 const config = readConfig();
-// The demo starts fresh on every boot unless DATABASE_FILE is set explicitly.
-const file = config.demo && !process.env.DATABASE_FILE ? ':memory:' : config.databaseFile;
-const store = createSqliteStore(file);
+const store = await openStore(config);
 const created = createApp({ store, config });
 await created.start();
 

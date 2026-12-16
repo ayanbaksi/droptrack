@@ -9,6 +9,9 @@ export function readConfig(env = process.env) {
   return {
     port: num(env.PORT, 3000),
     databaseFile: env.DATABASE_FILE || 'data/droptrack.db',
+    databaseFileSet: Boolean(env.DATABASE_FILE),
+    // PostgreSQL connection string; when set it replaces SQLite. Never logged.
+    databaseUrl: env.DATABASE_URL || null,
     demo: flag(env.DEMO),
     demoSpeed: Math.min(20, Math.max(0.5, num(env.DEMO_SPEED, 3))),
     demoSeed: num(env.DEMO_SEED, 11),

@@ -38,7 +38,11 @@ export async function seedDemo(ctx, { seed = 11 } = {}) {
   for (const r of RIDERS) riders.push((await accounts.createRider(shop, r, { pin: r.pin, simulated: true })).rider);
   for (const [i, r] of riders.entries()) await store.updateRider(r.id, { createdAt: now - 40 * DAY + i * 1000 });
 
-  // ---- 30 days of history, plus earlier today.
+  // ---- 30 days of history, plus earlier today. Built in memory and written in bulk (a few
+  // statements instead of thousands of round trips, which matters on a hosted database).
+  const history = [];
+  const events = [];
+  const distances = [];
   const tz = shop.timezone;
   const dist = routers.demo.estimate;
   for (let d = 30; d >= 0; d--) {
@@ -66,7 +70,7 @@ export async function seedDemo(ctx, { seed = 11 } = {}) {
       const order = {
         id: newId('ord'),
         shopId: shop.id,
-        number: await store.nextOrderNumber(shop.id),
+        number: null, // numbered in bulk below, in creation order
         customerName: customerName(rng),
         address: `${drop.address}, Demo town`,
         lat: drop.lat,
@@ -99,17 +103,22 @@ export async function seedDemo(ctx, { seed = 11 } = {}) {
         Object.assign(order, { closedAt: deliveredAt, failReason: rng.pick(FAIL_REASONS) });
         perRiderKm.set(rider.id, (perRiderKm.get(rider.id) ?? 0) + meters * 2);
       } else Object.assign(order, { closedAt: createdAt + rng.range(2, 9) * MIN, cancelReason: 'Customer cancelled on the phone', assignedAt: null });
-      await store.createOrder(order);
+      history.push(order);
       const steps = [['new', createdAt, 'dispatcher']];
       if (order.riderId) steps.push(['assigned', order.assignedAt, 'system']);
       if (order.pickedUpAt) steps.push(['picked_up', order.pickedUpAt, 'rider'], ['on_the_way', order.pickedUpAt + 2 * MIN, 'system']);
       if (status === 'delivered') steps.push(['arrived', deliveredAt - 2 * MIN, 'system'], ['delivered', deliveredAt, 'rider']);
       if (status === 'failed') steps.push(['arrived', deliveredAt - 6 * MIN, 'system'], ['failed', deliveredAt, 'rider']);
       if (status === 'cancelled') steps.push(['cancelled', order.closedAt, 'dispatcher']);
-      for (const [st, at, actor] of steps) await store.addEvent({ orderId: order.id, type: 'status', status: st, actor, note: st === 'failed' ? order.failReason : st === 'cancelled' ? order.cancelReason : null, at });
-      if (order.rating) await store.addEvent({ orderId: order.id, type: 'rating', actor: 'customer', note: `${order.rating}/5${order.ratingComment ? `: ${order.ratingComment}` : ''}`, at: order.ratedAt });
+      for (const [st, at, actor] of steps) events.push({ orderId: order.id, type: 'status', status: st, actor, note: st === 'failed' ? order.failReason : st === 'cancelled' ? order.cancelReason : null, at });
+      if (order.rating) events.push({ orderId: order.id, type: 'rating', actor: 'customer', note: `${order.rating}/5${order.ratingComment ? `: ${order.ratingComment}` : ''}`, at: order.ratedAt });
     }
-    for (const [riderId, m] of perRiderKm) await store.addRiderDistance(riderId, dayKey(base + 12 * 3600_000, tz), Math.round(m));
+    for (const [riderId, m] of perRiderKm) distances.push({ riderId, day: dayKey(base + 12 * 3600_000, tz), meters: Math.round(m) });
   }
+  const first = await store.nextOrderNumber(shop.id, history.length);
+  history.forEach((o, i) => (o.number = first + i));
+  await store.createOrders(history);
+  await store.addEvents(events);
+  await store.addRiderDistances(distances);
   return { shop, riders, seeded: true };
 }

@@ -131,8 +131,7 @@ export function createTracking(ctx) {
       if (o.etaAt == null || Math.abs(o.etaAt - etaAt) > 10_000) await store.updateOrder(o.id, { etaAt });
       if (isLate(etaAt, o.promisedAt) && !o.late) await ctx.orders.markLate(o, etaAt);
       else if (!isLate(etaAt, o.promisedAt) && o.late) await store.updateOrder(o.id, { late: false });
-      if (o.status === 'on_the_way' && !o.nearbyNotified && (haversine(position, o) <= NEARBY_RADIUS_M || etaAt - now <= NEARBY_SEC * 1000)) {
-        await store.updateOrder(o.id, { nearbyNotified: true });
+      if (o.status === 'on_the_way' && !o.nearbyNotified && (haversine(position, o) <= NEARBY_RADIUS_M || etaAt - now <= NEARBY_SEC * 1000) && (await store.updateOrderIf(o.id, { nearbyNotified: false }, { nearbyNotified: true }))) {
         await ctx.notify.order(o.id, { kind: 'nearby', title: 'Your rider is nearby', body: `${rider.name.split(' ')[0]} is about ${Math.max(1, Math.round((etaAt - now) / 60_000))} min away. Keep your code ready.`, url: `/t/${o.trackToken}`, push: true });
       }
     }

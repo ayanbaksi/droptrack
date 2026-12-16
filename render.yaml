@@ -8,8 +8,10 @@
 # restarts. Generate VAPID keys once (npx web-push generate-vapid-keys) and set them here
 # so browser push subscriptions survive restarts.
 #
-# Running it for a real shop? Set DEMO to "0", attach a disk for DATABASE_FILE and open
-# /start to create your shop.
+# Running it for a real shop? Set DEMO to "0" and either paste a PostgreSQL connection string
+# (Neon, Supabase or Render Postgres, with ?sslmode=require) into DATABASE_URL in the dashboard,
+# or attach a disk for DATABASE_FILE. Then open /start to create your shop. DATABASE_URL is
+# never stored in this file; when it is empty the app uses SQLite.
 services:
   - type: web
     name: droptrack
@@ -29,6 +31,8 @@ services:
         value: "1"
       - key: DATABASE_FILE
         value: data/droptrack.db
+      - key: DATABASE_URL
+        sync: false
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY

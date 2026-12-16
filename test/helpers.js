@@ -1,5 +1,5 @@
 import { io as connect } from 'socket.io-client';
-import { createSqliteStore } from '../server/store/sqlite.js';
+import { engines } from './engines.js';
 import { createApp } from '../server/app.js';
 import { createRouters } from '../server/routing/index.js';
 import { offset } from '../shared/geo.js';
@@ -37,7 +37,11 @@ export function fakeWebPush({ failWith = null } = {}) {
 
 const generous = { windowMs: 60_000, max: 10_000 };
 
-export async function startServer({ clock = manualClock(), webPush = fakeWebPush(), limits = {}, config = {}, store = createSqliteStore(':memory:') } = {}) {
+export { engines } from './engines.js';
+
+/** Starts the app on a random port, on `store` or a fresh store of `engine` (SQLite by default). */
+export async function startServer({ clock = manualClock(), webPush = fakeWebPush(), limits = {}, config = {}, engine = engines[0], store } = {}) {
+  store ??= await engine.open();
   const created = createApp({ store, clock, webPush, logger: quiet, config: { clientDist: '/nonexistent', ...config }, routers: createRouters({ logger: quiet }), limits: { login: generous, ...limits } });
   await created.start();
   await new Promise((resolve) => created.httpServer.listen(0, resolve));

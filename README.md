@@ -75,7 +75,7 @@ flowchart LR
     DOM[Domain<br/>plan · batching · ETA · geofence]
     RT[Routers<br/>A* demo graph · OSRM · straight line]
     BUS((Event bus))
-    ST[(SQLite store<br/>node:sqlite)]
+    ST[(Store<br/>SQLite or PostgreSQL)]
   end
   WP[Web Push services]
   R -- GPS fixes, status --> IO
@@ -154,12 +154,12 @@ flowchart TB
 - **Background tracking.** A web app can't share location reliably with the screen off: iOS and Android suspend it. The rider app sends location while it is open and queues points while offline; a native app (see the roadmap) is the real fix.
 - **Straight-line distance** in real mode without OSRM ignores rivers and one-way streets; ETAs are an estimate that improves as the rider moves.
 - **Push needs a supported browser.** Web Push works in current Chrome, Edge and Firefox, and in Safari on iPhone once the site is added to the home screen. Without it there are in-app toasts.
-- **One process.** Rooms, rate limits and the simulator live in one Node process. Scaling out needs a shared store and a Socket.IO adapter (see [`server/store/README.md`](server/store/README.md)).
+- **One process.** Rooms, rate limits and the simulator live in one Node process. PostgreSQL gives several processes a shared, race-safe store, but scaling out also needs a Socket.IO adapter and shared rate limits (see [`server/store/README.md`](server/store/README.md)).
 - **The demo shop is locked.** On the public demo, the dispatcher key and rider PINs can't be rotated and riders can't be deactivated, so the next visitor can still log in. Create your own shop at `/start` to try those.
 
 ## Stack
 
-Node 22 (`node:sqlite`, `node:test`), Express 5, Socket.IO 4, `web-push`. React 19 with React Router 7 and Leaflet, built by Vite. The demo map and the charts are hand-written SVG, with no map or chart library in demo mode. No database server, no ORM and no CSS framework.
+Node 22 (`node:sqlite`, `node:test`), Express 5, Socket.IO 4, `web-push`, and `pg` (node-postgres) when PostgreSQL is used. React 19 with React Router 7 and Leaflet, built by Vite. The demo map and the charts are hand-written SVG, with no map or chart library in demo mode. No database server needed by default, no ORM and no CSS framework.
 
 ## Run it locally
 
@@ -177,7 +177,9 @@ In the demo, the board opens with the dispatcher key `demo-dispatch-key`, riders
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
-| `DATABASE_FILE` | `data/droptrack.db` | SQLite file (created if missing) |
+| `DATABASE_FILE` | `data/droptrack.db` | SQLite file (created if missing). Ignored when `DATABASE_URL` is set |
+| `DATABASE_URL` | none | PostgreSQL connection string; when set, DropTrack stores everything there instead of SQLite (see [Storage](#storage)). Keep it in your host's environment settings, never in the repo |
+| `PGSSLMODE` | none | `require` turns on SSL for PostgreSQL when the URL doesn't say `?sslmode=require` itself |
 | `DEMO` | off | `1` seeds Sunrise Bakery with four riders, 30 days of history and starts the simulator |
 | `DEMO_SPEED` | `3` | How many times faster than real life the simulated riders move and orders arrive (0.5 to 20) |
 | `DEMO_SEED` | `11` | Seed for the demo data and simulator |
@@ -189,6 +191,19 @@ In the demo, the board opens with the dispatcher key `demo-dispatch-key`, riders
 | `VAPID_SUBJECT` | `mailto:droptrack@example.com` | Contact the push services see; set your own |
 | `TRUST_PROXY` | off | `1` behind a reverse proxy, so rate limits see the client address |
 | `TRAIL_DAYS` | `7` | How long raw location points are kept |
+
+## Storage
+
+DropTrack keeps everything in one store with two interchangeable engines behind the same interface ([`server/store/README.md`](server/store/README.md)). The engine is chosen at startup and logged as `Storage: SQLite` or `Storage: PostgreSQL` (the connection string itself is never logged).
+
+- **SQLite (default).** With `DATABASE_URL` unset, data lives in the `DATABASE_FILE` SQLite file, using Node's built-in `node:sqlite`. Nothing to install; good for local development, the tests and a single server with a disk. The demo (`DEMO=1`) runs in memory and reseeds on every start unless `DATABASE_FILE` is set.
+- **PostgreSQL.** Set `DATABASE_URL` (for example `postgresql://user:password@host/dbname?sslmode=require`) and DropTrack uses PostgreSQL through a `pg` connection pool. Use this on hosts without a persistent disk, such as Render's free web service. The tables are created on first start, and a small numbered `schema_migrations` table records which schema changes have run, so restarts and later upgrades are safe; several processes starting at once migrate only once. In demo mode the demo town is seeded once and kept across restarts.
+
+**A free PostgreSQL database.** [Neon](https://neon.tech), [Supabase](https://supabase.com) and [Render Postgres](https://render.com/docs/postgresql) all have free tiers; the owner creates the account and the database, then copies its connection string. Put that string in your host's environment settings (in Render: the service's **Environment** tab, where the blueprint already lists `DATABASE_URL`), never in the repo, a commit or the `Dockerfile`: it contains the database password.
+
+**SSL.** Hosted databases need SSL. When the URL has `sslmode=require` (Neon and Supabase include it; add it to Render's external URL), or `PGSSLMODE=require` is set, DropTrack connects over SSL without verifying the certificate chain (`rejectUnauthorized: false`), which is what these free tiers need; the connection is still encrypted. Without either setting it connects without SSL, which is right for a local server or a host's private network.
+
+**Concurrency.** On PostgreSQL requests really run in parallel, so everything that must not race is one statement or one transaction: order numbers come from an atomic `UPDATE ... RETURNING`, status changes are compare-and-set updates (a second, concurrent change re-checks the rules against the fresh order), assignment locks the rider row while it counts their load, so parallel auto-assign runs can't give an order to two riders or overfill a batch, and handoff-code attempts are counted with the order row locked. Location trails are written with one `INSERT ... SELECT unnest(...)` per batch of fixes, and the demo's 30 days of history with a few multi-row inserts.
 
 ## API
 
@@ -206,10 +221,19 @@ Live updates use Socket.IO: `dispatch:join`, `rider:join` and `track:join` put a
 ## Tests
 
 ```bash
-npm test
+npm test                                                                  # SQLite only
+PG_TEST_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npm test  # SQLite and PostgreSQL
 ```
 
-81 tests in 16 files, using `node:test` with an in-memory store, a hand-driven clock, a fake `web-push` and a mocked `fetch`. Nothing touches the network.
+`npm test` runs 93 tests in 18 files (90 pass, and the 3 PostgreSQL-only tests are skipped), using `node:test` with an in-memory SQLite store, a hand-driven clock, a fake `web-push` and a mocked `fetch`. Nothing touches the network.
+
+With `PG_TEST_URL` set, the store, API and socket tests run once per engine: 144 tests, all passing. Each PostgreSQL store in a run gets its own freshly created, randomly named database (`droptrack_test_...`) on that server, dropped again when the test closes it; the URL only needs a user allowed to create databases. To get a server locally:
+
+```bash
+docker run --rm -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
+```
+
+CI runs both engines against a `postgres:16` service.
 
 - `flow.test.js` and `auth.test.js` cover the status flow and who may make each move, the timeline, failed deliveries, manual assignment limits, dispatcher keys, isolation between shops, rider PINs and sessions, login rate limits and PIN rotation.
 - `queue.test.js` covers the rider's offline outbox: replay in order, stopping on a network failure, dropping changes the server refuses for good, and surviving a reload.
@@ -220,10 +244,12 @@ npm test
 - `sockets.test.js` runs real Socket.IO clients: room joins with the same credentials as the API, location fan-out only while the parcel is on board, chat, and key rotation kicking boards out.
 - `routing.test.js` covers A\* on the demo graph, the straight-line estimate and the OSRM router with a mocked `fetch` (parsing, caching, timeout and fallback).
 - `push.test.js`, `analytics.test.js`, `store.test.js` and `demo.test.js` cover push subscriptions and expired ones, analytics and CSV export, the store interface, and the demo seed and its locked credentials.
+- `concurrency.test.js` fires 20 requests at once: order numbers, auto-assign runs, manual assignments against the batch limit, reassignments, status changes, wrong handoff codes, ratings and overlapping trail batches must not collide.
+- `postgres.test.js` covers SSL settings, migrations running twice and from several processes at once, and that PostgreSQL returns the same JavaScript types as SQLite.
 
 ## Deploy
 
-The repo includes a `render.yaml` blueprint for Render's free web service, which supports WebSockets. It builds with `npm ci && npm run build`, starts with `npm start` and runs the demo (`DEMO=1`). The free instance sleeps when idle and has no persistent disk, so the demo reseeds after a restart. For a real shop, set `DEMO` to `0`, attach a disk and point `DATABASE_FILE` at it, and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (generate them once with `npx web-push generate-vapid-keys`) so push subscriptions survive restarts.
+The repo includes a `render.yaml` blueprint for Render's free web service, which supports WebSockets. It builds with `npm ci && npm run build`, starts with `npm start` and runs the demo (`DEMO=1`). The free instance sleeps when idle and has no persistent disk, so the demo reseeds after a restart. For a real shop, set `DEMO` to `0` and either paste a PostgreSQL connection string into `DATABASE_URL` in Render's dashboard (the blueprint asks for it and never stores it; see [Storage](#storage)) or attach a disk and point `DATABASE_FILE` at it, and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (generate them once with `npx web-push generate-vapid-keys`) so push subscriptions survive restarts.
 
 A `Dockerfile` is included for any container host. It builds the client in one stage and runs as a non-root user with a health check on `/api/health`:
 
@@ -231,13 +257,16 @@ A `Dockerfile` is included for any container host. It builds the client in one s
 docker build -t droptrack .
 docker run -p 3000:3000 -v droptrack-data:/data droptrack            # your own shop, at /start
 docker run -p 3000:3000 -v droptrack-data:/data -e DEMO=1 droptrack  # the demo
+docker run -p 3000:3000 -e DATABASE_URL droptrack                      # PostgreSQL, URL taken from your shell
 ```
+
+The image contains no secrets; pass `DATABASE_URL` and the VAPID keys at run time.
 
 Run a single instance: the live rooms and the simulator live in one process. Serve it over HTTPS, since browsers only give location and push to secure pages.
 
 ## Roadmap
 
-- **Postgres storage** behind the same store interface, for hosts without a disk and for more than one instance ([notes](server/store/README.md)).
+- **More than one instance** on PostgreSQL: a Socket.IO adapter and shared rate limits ([notes](server/store/README.md)).
 - **A native rider app** (React Native) for reliable background location and a better camera flow.
 - **SMS and WhatsApp** for sending the tracking link and the code to customers who won't open a browser link.
 - Delivery zones and fees, time-slot booking, and a public order form for the shop's own website.

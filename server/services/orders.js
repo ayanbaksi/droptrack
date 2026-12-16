@@ -115,28 +115,37 @@ export function createOrders(ctx) {
    * move their own orders. Failed and cancelled need a reason.
    */
   async function transition(orderId, to, { actor, reason, note, riderId, position, replanAfter = true } = {}) {
-    const order = await store.getOrder(orderId);
-    if (!order) notFound('order_not_found');
-    if (actor === 'rider' && order.riderId !== riderId) fail(403, 'not_your_order');
-    const err = checkTransition(order.status, to, actor);
-    if (err) fail(409, err, { from: order.status, to });
-    const why = reason == null ? '' : String(reason).trim().slice(0, 200);
-    if (NEEDS_REASON.has(to) && !why) fail(400, 'reason_required');
-    const now = clock.now();
-    const patch = { status: to, updatedAt: now };
-    if (to === 'new') Object.assign(patch, { riderId: null, stopSeq: null, assignedAt: null, etaAt: null, late: false });
-    if (to === 'assigned' && !order.assignedAt) patch.assignedAt = now;
-    if (to === 'picked_up' && !order.pickedUpAt) patch.pickedUpAt = now;
-    if (TERMINAL.has(to)) Object.assign(patch, { closedAt: now, etaAt: null });
-    if (to === 'delivered') Object.assign(patch, { deliveredAt: now, deliveredLate: now > order.promisedAt, late: false });
-    if (to === 'failed') patch.failReason = why;
-    if (to === 'cancelled') patch.cancelReason = why;
-    if (to === 'delivered' && order.pickedUpAt) {
-      // Distance attributed to the delivery: the route from the shop, as planned.
-      const shop = await store.getShop(order.shopId);
-      patch.distanceM = Math.round(routerFor(shop).estimate(shop, order));
+    // Compare-and-set on (status, rider): if another request moved the order between our read
+    // and our write, nothing is written and the rules are checked again on the fresh order.
+    let order;
+    let updated = null;
+    let now;
+    let why;
+    for (let attempt = 0; !updated; attempt++) {
+      if (attempt >= 5) fail(409, 'order_changed');
+      order = await store.getOrder(orderId);
+      if (!order) notFound('order_not_found');
+      if (actor === 'rider' && order.riderId !== riderId) fail(403, 'not_your_order');
+      const err = checkTransition(order.status, to, actor);
+      if (err) fail(409, err, { from: order.status, to });
+      why = reason == null ? '' : String(reason).trim().slice(0, 200);
+      if (NEEDS_REASON.has(to) && !why) fail(400, 'reason_required');
+      now = clock.now();
+      const patch = { status: to, updatedAt: now };
+      if (to === 'new') Object.assign(patch, { riderId: null, stopSeq: null, assignedAt: null, etaAt: null, late: false });
+      if (to === 'assigned' && !order.assignedAt) patch.assignedAt = now;
+      if (to === 'picked_up' && !order.pickedUpAt) patch.pickedUpAt = now;
+      if (TERMINAL.has(to)) Object.assign(patch, { closedAt: now, etaAt: null });
+      if (to === 'delivered') Object.assign(patch, { deliveredAt: now, deliveredLate: now > order.promisedAt, late: false });
+      if (to === 'failed') patch.failReason = why;
+      if (to === 'cancelled') patch.cancelReason = why;
+      if (to === 'delivered' && order.pickedUpAt) {
+        // Distance attributed to the delivery: the route from the shop, as planned.
+        const shop = await store.getShop(order.shopId);
+        patch.distanceM = Math.round(routerFor(shop).estimate(shop, order));
+      }
+      updated = await store.updateOrderIf(orderId, { status: order.status, riderId: order.riderId }, patch);
     }
-    const updated = await store.updateOrder(orderId, patch);
     await addEvent(updated, 'status', { status: to, actor, note: why || note || null, lat: position?.lat ?? null, lng: position?.lng ?? null, at: now });
     emit(updated);
     if (replanAfter && order.riderId) await replan(order.riderId);
@@ -193,22 +202,46 @@ export function createOrders(ctx) {
     return updated;
   }
 
-  async function assign(shop, orderId, riderId, { actor = 'dispatcher', force = false } = {}) {
-    const order = await getForShop(shop, orderId);
-    if (riderId == null) {
-      if (order.status !== 'assigned') fail(409, 'invalid_transition', { from: order.status, to: 'new' });
-      return transition(orderId, 'new', { actor, note: 'Unassigned' });
+  /**
+   * Assign (or reassign) an order. The load check and the write happen in one store
+   * transaction that also checks the order hasn't changed since it was read, so parallel
+   * assignments can neither give one order to two riders nor overfill a rider's batch.
+   * With `onlyIfNew` (auto-assign) an order someone else assigned meanwhile is skipped: null.
+   */
+  async function assign(shop, orderId, riderId, { actor = 'dispatcher', force = false, onlyIfNew = false } = {}) {
+    let order;
+    let updated = null;
+    let rider;
+    let now;
+    for (let attempt = 0; !updated; attempt++) {
+      if (attempt >= 5) fail(409, 'order_changed');
+      order = await getForShop(shop, orderId);
+      if (onlyIfNew && (order.status !== 'new' || order.riderId)) return null;
+      if (riderId == null) {
+        if (order.status !== 'assigned') fail(409, 'invalid_transition', { from: order.status, to: 'new' });
+        return transition(orderId, 'new', { actor, note: 'Unassigned' });
+      }
+      if (!['new', 'assigned'].includes(order.status)) fail(409, 'already_picked_up');
+      rider = await store.getRider(riderId);
+      if (!rider || rider.shopId !== shop.id || !rider.active) notFound('rider_not_found');
+      if (rider.status === 'offline' && !force) fail(409, 'rider_offline');
+      if (order.riderId === riderId) return order;
+      const err = checkTransition(order.status, 'assigned', actor);
+      if (err) fail(409, err, { from: order.status, to: 'assigned' });
+      now = clock.now();
+      const res = await store.assignOrder(orderId, riderId, {
+        expect: { status: order.status, riderId: order.riderId },
+        patch: { status: 'assigned', stopSeq: null, updatedAt: now, ...(order.assignedAt ? {} : { assignedAt: now }) },
+        maxLoad: force ? null : shop.batchSize,
+        loadStatuses: [...ACTIVE],
+      });
+      if (res.error === 'batch_full') fail(409, 'batch_full', { batchSize: shop.batchSize });
+      updated = res.order ?? null;
     }
-    if (!['new', 'assigned'].includes(order.status)) fail(409, 'already_picked_up');
-    const rider = await store.getRider(riderId);
-    if (!rider || rider.shopId !== shop.id || !rider.active) notFound('rider_not_found');
-    if (rider.status === 'offline' && !force) fail(409, 'rider_offline');
-    if (order.riderId === riderId) return order;
-    const load = (await riderActiveOrders(riderId)).length;
-    if (load >= shop.batchSize && !force) fail(409, 'batch_full', { batchSize: shop.batchSize });
+    await addEvent(updated, 'status', { status: 'assigned', actor, note: `Assigned to ${rider.name}${actor === 'system' ? ' (auto)' : ''}`, at: now });
+    emit(updated);
+    await afterTransition(updated, order.status);
     const prev = order.riderId;
-    await store.updateOrder(orderId, { riderId, stopSeq: null, updatedAt: clock.now() });
-    const updated = await transition(orderId, 'assigned', { actor, note: `Assigned to ${rider.name}${actor === 'system' ? ' (auto)' : ''}`, replanAfter: false });
     if (prev) await replan(prev);
     await replan(riderId);
     await ctx.notify.rider(riderId, { kind: 'assigned', title: `New order #${order.number}`, body: `${order.address}`, orderId, push: false });
@@ -225,13 +258,19 @@ export function createOrders(ctx) {
     const results = [];
     for (const order of open) {
       const { riderId, ranking } = chooseRider({ order, riders, ordersByRider, shop, dist: routerFor(shop).estimate, now: clock.now(), batchSize: shop.batchSize, handlingSec: shop.handlingSec });
+      let got = null;
       if (riderId) {
-        await assign(shop, order.id, riderId, { actor: actor === 'dispatcher' ? 'dispatcher' : 'system' });
+        try {
+          got = await assign(shop, order.id, riderId, { actor: actor === 'dispatcher' ? 'dispatcher' : 'system', onlyIfNew: true });
+        } catch (err) {
+          // Another assignment filled this rider (or they went off shift) since we looked.
+          if (!(err instanceof AppError) || err.status !== 409) throw err;
+        }
         ordersByRider.set(riderId, await riderActiveOrders(riderId));
         const r = riders.find((x) => x.id === riderId);
-        if (r) r.status = 'on_delivery';
+        if (r && got) r.status = 'on_delivery';
       }
-      results.push({ orderId: order.id, number: order.number, riderId, ranking });
+      results.push({ orderId: order.id, number: order.number, riderId: got ? riderId : null, ranking });
     }
     return results;
   }
@@ -242,11 +281,14 @@ export function createOrders(ctx) {
     if (!order) notFound('order_not_found');
     if (order.riderId !== riderId) fail(403, 'not_your_order');
     if (!['on_the_way', 'arrived'].includes(order.status)) fail(409, 'invalid_transition', { from: order.status, to: 'delivered' });
-    const res = checkHandoff(order, code, MAX_HANDOFF_ATTEMPTS);
+    // Checked and counted with the order locked, so parallel guesses each use up an attempt.
+    const checked = await store.recordHandoffAttempt(orderId, (o) => checkHandoff(o, code, MAX_HANDOFF_ATTEMPTS), clock.now());
+    if (!checked) notFound('order_not_found');
+    const res = checked.result;
     if (!res.ok) {
-      await store.updateOrder(orderId, { handoffAttempts: res.attempts, handoffLocked: res.locked, updatedAt: clock.now() });
+      const wasLocked = checked.order.handoffLocked;
       await addEvent(order, res.locked ? 'handoff_locked' : 'handoff_failed', { actor: 'rider', note: res.locked ? 'Too many wrong codes' : `Wrong code (${res.attemptsLeft} left)` });
-      if (res.locked && !order.handoffLocked) {
+      if (res.locked && !wasLocked) {
         await ctx.notify.shop(order.shopId, { kind: 'handoff_locked', title: `#${order.number}: handoff locked`, body: 'Too many wrong codes. Confirm with the customer, then mark it delivered from the board.', orderId, push: true, tone: 'bad' });
       }
       emit(await store.getOrder(orderId));
@@ -285,7 +327,9 @@ export function createOrders(ctx) {
     const s = Number(stars);
     if (!Number.isInteger(s) || s < 1 || s > 5) fail(400, 'invalid_field', { field: 'stars' });
     const c = comment == null ? null : String(comment).trim().slice(0, 300) || null;
-    const updated = await store.updateOrder(order.id, { rating: s, ratingComment: c, ratedAt: clock.now() });
+    // Rated once: a second rating sent in parallel finds the rating already set.
+    const updated = await store.updateOrderIf(order.id, { status: 'delivered', rating: null }, { rating: s, ratingComment: c, ratedAt: clock.now() });
+    if (!updated) fail(409, 'already_rated');
     await addEvent(updated, 'rating', { actor: 'customer', note: `${s}/5${c ? `: ${c}` : ''}` });
     await ctx.notify.shop(order.shopId, { kind: 'rating', title: `#${order.number} rated ${'★'.repeat(s)}`, body: c ?? `${order.customerName} rated the delivery ${s}/5.`, orderId: order.id, push: false });
     emit(updated);
@@ -299,9 +343,11 @@ export function createOrders(ctx) {
 
   /** Called by tracking when an ETA crosses the promised time. Announced once per order. */
   async function markLate(order, etaAt) {
-    const updated = await store.updateOrder(order.id, { late: true, lateNotified: true });
+    // Announced once: only the call that flips late_notified sends the alerts.
+    const first = order.lateNotified ? null : await store.updateOrderIf(order.id, { lateNotified: false }, { late: true, lateNotified: true });
+    const updated = first ?? (await store.updateOrder(order.id, { late: true, lateNotified: true }));
     const shop = await store.getShop(order.shopId);
-    if (!order.lateNotified) {
+    if (first) {
       const note = `New ETA ${fmtTime(etaAt, shop.timezone)}, promised ${fmtTime(order.promisedAt, shop.timezone)}`;
       await addEvent(order, 'late', { actor: 'system', note });
       await ctx.notify.shop(shop.id, { kind: 'late', title: `#${order.number} running late`, body: `${order.customerName}. ${note}.`, orderId: order.id, url: `/board/orders/${order.id}`, push: true, tone: 'warn' });
