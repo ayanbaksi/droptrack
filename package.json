@@ -1,0 +1,39 @@
+{
+  "name": "droptrack",
+  "version": "2.0.0",
+  "description": "Live delivery tracking for small shops that run their own riders: a dispatcher board, a rider PWA and a no-login customer tracking link, with auto-assign, batching, ETAs, geofencing, handoff codes, chat and Web Push.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js & vite",
+    "dev:server": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "demo": "DEMO=1 node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=4 --test-timeout=60000 test/*.test.js"
+  },
+  "repository": "github:ayanbaksi/droptrack",
+  "license": "MIT",
+  "author": "Ayan Baksi",
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "leaflet": "^1.9.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "socket.io-client": "^4.8.4",
+    "vite": "^8.4.4"
+  }
+}

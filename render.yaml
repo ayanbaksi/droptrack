@@ -1,0 +1,35 @@
+# One-click deploy on Render's free plan: https://render.com/docs/blueprint-spec
+#
+# This blueprint runs the demo: Sunrise Bakery in a fictional town, four simulated riders
+# and 30 days of history. The demo shop's dispatcher key and rider PINs are fixed and
+# can't be rotated, so every visitor can log in with the credentials on the home page.
+#
+# The free plan has no persistent disk, so the demo reseeds itself when the service
+# restarts. Generate VAPID keys once (npx web-push generate-vapid-keys) and set them here
+# so browser push subscriptions survive restarts.
+#
+# Running it for a real shop? Set DEMO to "0", attach a disk for DATABASE_FILE and open
+# /start to create your shop.
+services:
+  - type: web
+    name: droptrack
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: DEMO
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_FILE
+        value: data/droptrack.db
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
