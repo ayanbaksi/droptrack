@@ -5,8 +5,10 @@
 import express from 'express';
 import { createRateLimiter } from '../domain/ratelimit.js';
 import { shopAnalytics, ordersCsv } from '../services/analytics.js';
+import { radar, replayDay, replayDays, shiftPlan } from '../services/ops.js';
 import { orderView, linkExpired, linkExpiresAt } from '../services/views.js';
 import { AppError, fail, notFound } from '../services/errors.js';
+import { ACTIVE } from '../../shared/status.js';
 import { demoTown } from '../../shared/demotown.js';
 import { OSM_ATTRIBUTION } from '../config.js';
 
@@ -135,6 +137,29 @@ export function apiRouter(ctx, { limits = {} } = {}) {
   r.get('/analytics/orders.csv', dispatcher, async (req, res) => {
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
     res.type('text/csv').attachment(`droptrack-${req.shop.code.toLowerCase()}-${days}d.csv`).send(await ordersCsv({ store, shop: req.shop, now: clock.now(), days }));
+  });
+
+  // ------------------------------------------------------------------ radar, replay, shift plan
+  const router = (shop) => (shop.mapMode === 'demo' ? ctx.routers.demo : ctx.routers.real);
+  r.get('/radar', dispatcher, async (req, res) => {
+    const now = clock.now();
+    const [open, riders] = await Promise.all([store.listOrders(req.shop.id, { statuses: ['new', ...ACTIVE] }), store.listRiders(req.shop.id)]);
+    res.json({ now, items: radar({ shop: req.shop, orders: open, riders, dist: router(req.shop).estimate, now }) });
+  });
+  r.get('/replay', dispatcher, async (req, res) => {
+    const now = clock.now();
+    const recent = await store.listOrders(req.shop.id, { from: now - 31 * 86400_000, limit: 100_000 });
+    const days = replayDays(recent, req.shop.timezone);
+    const day = days.some((d) => d.day === req.query.day) ? req.query.day : (days[1] ?? days[0])?.day;
+    // Road geometry only from the built-in street graph: a real shop's replay would mean
+    // hundreds of calls to a routing service, so it draws straight lines instead.
+    const route = req.shop.mapMode === 'demo' ? (p) => ctx.routers.demo.route(p) : async (p) => ({ points: p });
+    const riders = await store.listRiders(req.shop.id, { includeInactive: true });
+    res.json({ days, ...(day ? await replayDay({ shop: req.shop, riders, orders: recent, day, route }) : { day: null, legs: [], orders: [], riders: [] }) });
+  });
+  r.get('/shift-plan', dispatcher, async (req, res) => {
+    const now = clock.now();
+    res.json(shiftPlan({ shop: req.shop, now, orders: await store.listOrders(req.shop.id, { from: now - 57 * 86400_000, limit: 100_000 }) }));
   });
 
   r.post('/push/shop', dispatcher, async (req, res) => {

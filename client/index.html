@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="DropTrack: live delivery tracking for shops that run their own riders. Dispatcher board, rider app and a no-login tracking link for customers." />
-    <meta name="theme-color" content="#0c110f" />
+    <meta name="theme-color" content="#0f1329" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -12,7 +12,7 @@
     <script>
       try {
         var t = localStorage.getItem('droptrack:theme');
-        if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        if (!t) t = 'dark';
         document.documentElement.dataset.theme = t;
       } catch (e) {}
     </script>

@@ -12,6 +12,10 @@ import { TERMINAL } from '../../../shared/status.js';
 import Live from './Live.jsx';
 import Analytics from './Analytics.jsx';
 import Settings from './Settings.jsx';
+import Replay from './Replay.jsx';
+import ShiftPlan from './ShiftPlan.jsx';
+import { openPalette } from '../components/Showcase.jsx';
+import { useCommands } from '../lib/commands.js';
 
 const BoardContext = createContext(null);
 export const useBoard = () => useContext(BoardContext);
@@ -76,6 +80,7 @@ function BoardSession({ dkey, signOut }) {
       'chat:message': (payload) => publish('chat:message', payload),
       notify: (n) => {
         publish('notify', n);
+        if (location.pathname.startsWith('/board/replay')) return; // live news over an old day would confuse
         if (n.kind === 'chat' && location.pathname.endsWith(n.orderId)) return;
         toast({ title: n.title, body: n.body, tone: n.tone ?? (n.kind === 'delivered' || n.kind === 'rating' ? 'good' : n.kind === 'chat' ? 'info' : 'info'), icon: n.kind === 'chat' ? 'chat' : n.kind === 'rating' ? 'star' : undefined, onClick: n.orderId ? () => navigate(`/board/orders/${n.orderId}`) : undefined });
       },
@@ -102,6 +107,11 @@ function BoardSession({ dkey, signOut }) {
 
   const value = useMemo(() => (state ? { ...state, key: dkey, socket, status, subscribe, signOut } : null), [state, dkey, socket, status, subscribe, signOut]);
 
+  // Open orders can be found from the command palette.
+  const openOrders = state ? Object.values(state.orders).filter((o) => !TERMINAL.has(o.status)) : [];
+  const orderSig = openOrders.map((o) => o.id).join();
+  useCommands(useMemo(() => openOrders.map((o) => ({ label: `#${o.number} ${o.customerName}`, group: 'Order', keywords: o.address, to: `/board/orders/${o.id}` })), [orderSig])); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (denied) return <BoardLogin error={denied === 'invalid_dispatcher_key' ? 'That dispatcher key is no longer valid.' : errorText({ code: denied })} onKey={(k) => (localStorage.setItem(KEYS.dispatcher, k), location.reload())} />;
   if (!value)
     return (
@@ -117,6 +127,8 @@ function BoardSession({ dkey, signOut }) {
         <ConnectionBanner status={status} />
         <Routes>
           <Route path="analytics" element={<Analytics />} />
+          <Route path="replay" element={<Replay />} />
+          <Route path="plan" element={<ShiftPlan />} />
           <Route path="settings" element={<Settings />} />
           <Route path="orders/:orderId" element={<Live />} />
           <Route path="new" element={<Live creating />} />
@@ -150,6 +162,14 @@ function TopBar() {
             <Icon name="map" size={17} />
             <span>Live</span>
           </NavLink>
+          <NavLink to="/board/replay">
+            <Icon name="replay" size={17} />
+            <span>Replay</span>
+          </NavLink>
+          <NavLink to="/board/plan">
+            <Icon name="calendar" size={17} />
+            <span>Shift plan</span>
+          </NavLink>
           <NavLink to="/board/analytics">
             <Icon name="chart" size={17} />
             <span>Analytics</span>
@@ -169,6 +189,9 @@ function TopBar() {
         )}
         {board && <LiveDot status={board.status} />}
         {shop && <span className="clock num">{fmtTime(now, shop.timezone)}</span>}
+        <button className="icon-btn" onClick={openPalette} aria-label="Search orders, pages and actions" title="Search (Ctrl or ⌘ K)">
+          <Icon name="search" size={18} />
+        </button>
         <ThemeToggle />
         {shop && (
           <button className="btn btn-primary" onClick={() => navigate('/board/new')}>

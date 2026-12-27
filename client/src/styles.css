@@ -1,131 +1,137 @@
-/* DropTrack. Ink + highlighter: a dark "night shift" dispatch room by default, warm paper in
-   light mode, one loud colour (lime) for what needs a thumb or an eye right now. */
-@import '@fontsource/bricolage-grotesque/500.css';
-@import '@fontsource/bricolage-grotesque/700.css';
-@import '@fontsource/bricolage-grotesque/800.css';
+/* DropTrack. A night chart of the town: deep navy ground, magenta for the routes and the one
+   thing to act on, amber only for lateness. Daylight mode is the same chart on pale paper. */
+@import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource/manrope/400.css';
 @import '@fontsource/manrope/500.css';
 @import '@fontsource/manrope/600.css';
 @import '@fontsource/manrope/700.css';
 @import '@fontsource/manrope/800.css';
-@import '@fontsource/jetbrains-mono/500.css';
-@import '@fontsource/jetbrains-mono/700.css';
 
 :root {
-  --font-display: 'Bricolage Grotesque', 'Manrope', system-ui, sans-serif;
+  --font-display: 'Archivo Variable', 'Manrope', system-ui, sans-serif;
   --font-ui: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --r-sm: 8px;
-  --r: 12px;
-  --r-lg: 18px;
-  --r-xl: 26px;
+  --font-mono: 'Archivo Variable', 'Manrope', system-ui, sans-serif;
+  --r-sm: 6px;
+  --r: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --topbar: 60px;
 
   color-scheme: dark;
-  --bg: #0c110f;
-  --bg-2: #101613;
-  --surface: #141a17;
-  --surface-2: #1a221e;
-  --surface-3: #222c27;
-  --line: #242e29;
-  --line-2: #33403a;
-  --text: #eef3ee;
-  --text-2: #a7b2ab;
-  --text-3: #6f7c75;
-  --accent: #c8f53c;
-  --accent-2: #b4e021;
-  --accent-ink: #0c110f;
-  --accent-text: #c8f53c;
-  --accent-wash: rgba(200, 245, 60, 0.12);
-  --good: #0aac23;
-  --good-text: #53c556;
-  --good-wash: rgba(10, 172, 35, 0.14);
-  --warn: #fbb315;
-  --warn-text: #fbb315;
-  --warn-wash: rgba(251, 179, 21, 0.13);
-  --serious: #f18a59;
-  --serious-text: #f6a07a;
-  --serious-wash: rgba(241, 138, 89, 0.14);
-  --bad: #dc3c3d;
-  --bad-text: #f07a7a;
-  --bad-wash: rgba(220, 60, 61, 0.15);
-  --info-text: #7db8f5;
-  --info-wash: rgba(51, 140, 237, 0.14);
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
-  --grid: #26302b;
-  --axis: #48534d;
-  --chart-ink-2: #9ca69f;
+  --bg: #0f1329;
+  --bg-2: #131834;
+  --surface: #181e3f;
+  --surface-2: #1f264c;
+  --surface-3: #29325f;
+  --line: #28305a;
+  --line-2: #3b4579;
+  --text: #f1f2ff;
+  --text-2: #aeb5dc;
+  --text-3: #8089b8;
+  --accent: #ff5fa2;
+  --accent-2: #ff7fb5;
+  --accent-ink: #26051a;
+  --accent-text: #ff86b9;
+  --accent-wash: rgba(255, 95, 162, 0.14);
+  --good: #2cc58f;
+  --good-text: #5edcaf;
+  --good-wash: rgba(44, 197, 143, 0.14);
+  --warn: #ffc24b;
+  --warn-text: #ffcb66;
+  --warn-wash: rgba(255, 194, 75, 0.14);
+  --serious: #ffab3d;
+  --serious-text: #ffbd66;
+  --serious-wash: rgba(255, 171, 61, 0.15);
+  --bad: #f0524f;
+  --bad-text: #ff8d88;
+  --bad-wash: rgba(240, 82, 79, 0.16);
+  --info-text: #8fc0ff;
+  --info-wash: rgba(80, 150, 255, 0.15);
+  --shadow: 0 18px 50px rgba(4, 6, 20, 0.55), 0 2px 6px rgba(4, 6, 20, 0.35);
+  --shadow-sm: 0 2px 10px rgba(4, 6, 20, 0.4);
+  --grid: #262e58;
+  --axis: #4a5488;
+  --chart-ink-2: #a3aad2;
 
   /* demo map */
-  --m-land: #0f1512;
-  --m-town: #141b17;
-  --m-park: #183223;
-  --m-water: #123445;
-  --m-bank: #16282f;
-  --m-casing: #0b0f0d;
-  --m-arterial: #3d4a43;
-  --m-street: #2d3832;
-  --m-lane: #26302b;
-  --m-bridge: #55635b;
-  --m-label: #7c8982;
-  --m-halo: #0f1512;
-  --m-route: #c8f53c;
-  --m-route-muted: #5f6d66;
-  --m-marker: #0c110f;
-  --m-marker-line: #eef3ee;
+  --m-land: #0c1024;
+  --m-town: #12172f;
+  --m-park: #143a38;
+  --m-water: #1b4378;
+  --m-bank: #172e57;
+  --m-casing: #0c1024;
+  --m-arterial: #3e4a86;
+  --m-street: #2c3566;
+  --m-lane: #232b55;
+  --m-bridge: #5a68ab;
+  --m-label: #8c96c9;
+  --m-halo: #12172f;
+  --m-route: #ff5fa2;
+  --m-route-muted: #6a6296;
+  --m-marker: #0c1024;
+  --m-marker-line: #f1f2ff;
+
+  --sc-bg: var(--surface);
+  --sc-line: var(--line-2);
+  --sc-text: var(--text);
+  --sc-muted: var(--text-2);
+  --sc-accent: var(--accent);
+  --sc-accent-ink: var(--accent-ink);
+  --sc-scrim: rgba(5, 7, 22, 0.68);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f4f1ea;
-  --bg-2: #efebe2;
-  --surface: #fbfaf6;
-  --surface-2: #f3f0e8;
-  --surface-3: #e9e5da;
-  --line: #e2ddd0;
-  --line-2: #cfc8b8;
-  --text: #16201b;
-  --text-2: #4f5b54;
-  --text-3: #7f8882;
-  --accent: #c8f53c;
-  --accent-2: #b8e52a;
-  --accent-ink: #0c110f;
-  --accent-text: #4a7300;
-  --accent-wash: rgba(150, 200, 0, 0.16);
-  --good-text: #006c10;
-  --good-wash: rgba(10, 172, 35, 0.12);
-  --warn-text: #8a5a00;
-  --warn-wash: rgba(251, 179, 21, 0.2);
-  --serious-text: #a6461b;
-  --serious-wash: rgba(241, 138, 89, 0.18);
+  --bg: #f2f4fb;
+  --bg-2: #e9ecf7;
+  --surface: #ffffff;
+  --surface-2: #eff1fa;
+  --surface-3: #e1e5f4;
+  --line: #dce0f0;
+  --line-2: #bcc4e0;
+  --text: #151a38;
+  --text-2: #4b5480;
+  --text-3: #69719b;
+  --accent: #cf1f6c;
+  --accent-2: #b5175c;
+  --accent-ink: #ffffff;
+  --accent-text: #b5175c;
+  --accent-wash: rgba(207, 31, 108, 0.09);
+  --good: #0c8f60;
+  --good-text: #067049;
+  --good-wash: rgba(12, 143, 96, 0.12);
+  --warn-text: #855400;
+  --warn-wash: rgba(255, 178, 40, 0.2);
+  --serious-text: #944d00;
+  --serious-wash: rgba(255, 160, 40, 0.2);
   --bad-text: #b42324;
   --bad-wash: rgba(220, 60, 61, 0.12);
   --info-text: #1d5fb0;
   --info-wash: rgba(37, 125, 224, 0.12);
-  --shadow: 0 14px 40px rgba(40, 34, 20, 0.16), 0 2px 6px rgba(40, 34, 20, 0.08);
-  --shadow-sm: 0 2px 10px rgba(40, 34, 20, 0.1);
-  --grid: #e7e3d9;
-  --axis: #c2bcae;
-  --chart-ink-2: #666666;
+  --shadow: 0 18px 44px rgba(30, 38, 90, 0.16), 0 2px 6px rgba(30, 38, 90, 0.08);
+  --shadow-sm: 0 2px 10px rgba(30, 38, 90, 0.12);
+  --grid: #e3e6f3;
+  --axis: #b3bad8;
+  --chart-ink-2: #5d658f;
 
-  --m-land: #e9e4d8;
-  --m-town: #efebe1;
-  --m-park: #cfe2c0;
-  --m-water: #a9d1e8;
-  --m-bank: #c9dfe4;
-  --m-casing: #d3cbb9;
-  --m-arterial: #fffdf4;
+  --m-land: #dfe4f3;
+  --m-town: #eaedf8;
+  --m-park: #c6e5d8;
+  --m-water: #a9caf2;
+  --m-bank: #c7dcf5;
+  --m-casing: #c9d0e6;
+  --m-arterial: #ffffff;
   --m-street: #ffffff;
-  --m-lane: #f9f7f1;
-  --m-bridge: #fffdf4;
-  --m-label: #6b7069;
-  --m-halo: #efebe1;
-  --m-route: #4f8a00;
-  --m-route-muted: #9aa39c;
-  --m-marker: #16201b;
+  --m-lane: #f7f8fd;
+  --m-bridge: #ffffff;
+  --m-label: #5b648f;
+  --m-halo: #eaedf8;
+  --m-route: #cf1f6c;
+  --m-route-muted: #a3a3c4;
+  --m-marker: #151a38;
   --m-marker-line: #ffffff;
+  --sc-scrim: rgba(21, 26, 56, 0.5);
 }
 
 *,
@@ -150,7 +156,8 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
   margin: 0;
   line-height: 1.1;
 }
@@ -171,7 +178,7 @@ textarea {
 }
 .mono {
   font-family: var(--font-mono);
-  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -468,7 +475,7 @@ textarea.input {
   background: var(--warn);
   color: #0b0b0b;
   font-size: 10.5px;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .chip-urgent {
   background: var(--serious-wash);
@@ -514,7 +521,7 @@ textarea.input {
   fill: var(--accent);
 }
 :root[data-theme='light'] .logo-tile {
-  fill: #16201b;
+  fill: #151a38;
 }
 
 .avatar {
@@ -885,8 +892,7 @@ textarea.input {
 .dm-label-arterial {
   font-weight: 800;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 0.86em;
+  font-size: 0.95em;
 }
 .dm-water-label {
   font-style: italic;
@@ -1019,7 +1025,7 @@ textarea.input {
   opacity: 0.92;
 }
 .dm-rider-label {
-  fill: #eef3ee;
+  fill: #f1f2ff;
 }
 .dm-rider-ring {
   fill: color-mix(in srgb, var(--accent) 22%, transparent);
@@ -1144,8 +1150,8 @@ textarea.input {
   white-space: nowrap;
   padding: 2px 7px;
   border-radius: 99px;
-  background: #0c110f;
-  color: #eef3ee;
+  background: var(--m-marker);
+  color: #f1f2ff;
   font: 800 11px var(--font-ui);
 }
 .lm-shop-tile {
@@ -1153,7 +1159,7 @@ textarea.input {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #0c110f;
+  background: var(--m-marker);
   border: 2.5px solid var(--accent);
 }
 .lm-rider-body {
@@ -1161,7 +1167,7 @@ textarea.input {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #0c110f;
+  background: var(--m-marker);
   border: 2.5px solid #fff;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -1196,7 +1202,7 @@ textarea.input {
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
   background: var(--accent);
-  border: 2.5px solid #0c110f;
+  border: 2.5px solid var(--m-marker);
 }
 .lm-path-active {
   stroke: var(--m-route);
@@ -1496,7 +1502,7 @@ textarea.input {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-3);
   padding: 8px 4px 0;
 }
@@ -1726,7 +1732,7 @@ textarea.input {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-3);
   margin-bottom: 8px;
   display: flex;
@@ -1864,7 +1870,7 @@ textarea.input {
   font-weight: 700;
   color: var(--text-3);
   margin-bottom: 2px;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.05em;
 }
 .bubble.mine {
@@ -1933,7 +1939,7 @@ textarea.input {
   color: var(--text-3);
   font-weight: 700;
   font-size: 11px;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.05em;
   padding: 4px 6px;
 }
@@ -2264,7 +2270,7 @@ rect.plot-focus:focus-visible {
   font-weight: 800;
   color: var(--text-3);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: none;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line-2);
   white-space: nowrap;
@@ -2548,7 +2554,7 @@ rect.plot-focus:focus-visible {
   font-weight: 800;
   color: var(--text-2);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .now-kicker .eta {
   margin-left: auto;
@@ -2829,7 +2835,7 @@ rect.plot-focus:focus-visible {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-2);
   display: flex;
   align-items: center;
@@ -2894,8 +2900,8 @@ rect.plot-focus:focus-visible {
   gap: 14px;
   padding: 14px 16px;
   border-radius: 20px;
-  background: #0c110f;
-  color: #eef3ee;
+  background: var(--m-marker);
+  color: #f1f2ff;
   border: 1px solid #26302b;
 }
 .handoff-card .txt {
@@ -2940,9 +2946,9 @@ rect.plot-focus:focus-visible {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #0c110f;
+  background: var(--m-marker);
   color: var(--accent);
-  border: 1.5px solid #33403a;
+  border: 1.5px solid var(--line-2);
 }
 .track-card {
   padding: 14px 16px;
@@ -3068,123 +3074,6 @@ rect.plot-focus:focus-visible {
   height: 60px;
 }
 
-/* landing */
-.landing {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-.landing-nav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 28px;
-  max-width: 1240px;
-  width: 100%;
-  margin: 0 auto;
-}
-.hero {
-  max-width: 1240px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 36px 28px 20px;
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  gap: 40px;
-  align-items: center;
-}
-.hero h1 {
-  font-size: clamp(40px, 5.6vw, 74px);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
-}
-.hero h1 mark {
-  background: linear-gradient(180deg, transparent 56%, var(--accent) 56%, var(--accent) 92%, transparent 92%);
-  color: inherit;
-  padding: 0 4px;
-  margin: 0 -4px;
-}
-.hero p.lede {
-  margin-top: 18px;
-  font-size: 17px;
-  color: var(--text-2);
-  max-width: 46ch;
-}
-.hero-map {
-  height: 440px;
-  border-radius: 28px;
-  overflow: hidden;
-  border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
-  position: relative;
-}
-.roles {
-  max-width: 1240px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 20px 28px 40px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-}
-.role {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  padding: 20px;
-  border-radius: 22px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  position: relative;
-}
-.role h2 {
-  font-size: 22px;
-}
-.role p {
-  color: var(--text-2);
-  font-size: 14px;
-}
-.role .role-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: #0c110f;
-  color: var(--accent);
-  border: 1.5px solid #33403a;
-}
-.role .creds {
-  font-size: 12.5px;
-  color: var(--text-2);
-  display: grid;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--bg-2);
-  border: 1px dashed var(--line-2);
-}
-.role .creds b {
-  font-family: var(--font-mono);
-  color: var(--text);
-}
-.role .btn {
-  justify-self: start;
-  margin-top: 4px;
-}
-.landing-foot {
-  max-width: 1240px;
-  width: 100%;
-  margin: auto auto 0;
-  padding: 24px 28px 30px;
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  color: var(--text-3);
-  font-size: 12.5px;
-  border-top: 1px solid var(--line);
-}
 .notfound {
   min-height: 100vh;
   display: grid;
@@ -3255,12 +3144,6 @@ rect.plot-focus:focus-visible {
   .new-order {
     grid-template-columns: 1fr;
   }
-  .hero {
-    grid-template-columns: 1fr;
-  }
-  .roles {
-    grid-template-columns: 1fr;
-  }
   .clock {
     display: none;
   }
@@ -3304,9 +3187,6 @@ rect.plot-focus:focus-visible {
   }
   .drawer {
     position: fixed;
-  }
-  .hero-map {
-    height: 320px;
   }
 }
 .now-actions {

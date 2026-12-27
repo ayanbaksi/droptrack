@@ -49,16 +49,17 @@ export async function seedDemo(ctx, { seed = 11 } = {}) {
     const base = localMidnight(now - d * DAY, tz);
     const weekday = new Date(base + 12 * 3600_000).getUTCDay();
     const weekend = weekday === 0 || weekday === 6;
-    const count = Math.round((weekend ? 34 : 24) + rng.range(-5, 6) + (30 - d) * 0.25);
+    const count = Math.round((weekend ? 86 : 62) + rng.range(-8, 9) + (30 - d) * 0.5);
     const perRiderKm = new Map();
-    for (let i = 0; i < count; i++) {
-      // Orders between 08:00 and 21:30 local, busier around lunch and evening.
-      const hour = rng.chance(0.35) ? rng.range(12, 14.5) : rng.chance(0.5) ? rng.range(17.5, 21) : rng.range(8, 21.5);
+    // Orders between 08:00 and 21:30 local, busier around lunch and evening.
+    const hours = Array.from({ length: count }, () => (rng.chance(0.35) ? rng.range(12, 14.5) : rng.chance(0.5) ? rng.range(17.5, 21) : rng.range(8, 21.5))).sort((a, b) => a - b);
+    const busyUntil = new Map(); // so each order goes to the rider who is free first
+    for (const hour of hours) {
       const createdAt = Math.round(base + hour * 3600_000);
       if (createdAt > now - 25 * MIN) continue;
       const drop = addressPoint(town, rng);
       const [items, price] = rng.pick(BASKETS);
-      const rider = rng.pick(riders.slice(0, d % 9 === 4 ? 3 : 4));
+      const rider = riders.slice(0, d % 9 === 4 ? 3 : 4).sort((a, b) => (busyUntil.get(a.id) ?? 0) - (busyUntil.get(b.id) ?? 0))[0];
       const meters = dist(shop, drop);
       const ride = meters / (rng.range(4.6, 6.4) * 60); // minutes
       const wait = rng.range(3, 16) + (rng.chance(0.15) ? rng.range(8, 20) : 0);
@@ -67,6 +68,7 @@ export async function seedDemo(ctx, { seed = 11 } = {}) {
       const roll = rng();
       const status = roll < 0.022 ? 'failed' : roll < 0.04 ? 'cancelled' : 'delivered';
       const deliveredAt = createdAt + total * MIN;
+      if (status !== 'cancelled') busyUntil.set(rider.id, deliveredAt);
       const order = {
         id: newId('ord'),
         shopId: shop.id,

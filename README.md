@@ -23,6 +23,10 @@ Small shops that deliver with their own staff usually run dispatch on phone call
 - **Batching.** Each rider's drops are ordered by nearest neighbour, then untangled with 2-opt; urgent orders always come first. Batch size is a shop setting.
 - **ETA and lateness** per stop, recomputed on every location fix. An order whose ETA passes its promised time turns late on the board and alerts the dispatcher once.
 - **Order drawer** with the handoff code, the tracking link, chat with the customer and rider, the proof photo, and actions (confirm delivered, mark failed, cancel, duplicate).
+- **Parcels to watch.** Every open order gets a chance of being late, from its ETA, its promise and how far away it still is ([`shared/risk.js`](shared/risk.js)). If another rider could bring a parcel sooner without making anyone else late, one button moves it.
+- **Replay** any of the last 31 days on the map, with the order load behind the slider and a jump to the next late order. Collections and handovers play at their recorded times; the ride between them is estimated.
+- **Shift plan.** Past orders become an hourly forecast for the next seven days with the riders each hour needs. Set how many riders you have and the short hours are marked.
+- **Guided demo and search.** Open `/?tour=1` for a walk through the product. <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> finds any page, action or open order.
 - **Analytics** for 7, 14, 30 or 90 days: deliveries, on-time rate against a 90% target, average order-to-door time, distance ridden and ratings, a per-day chart by rider, a per-rider table, and **CSV export**.
 - **Settings**: shop details and location, time zone, handling time per stop, batch size, link expiry, auto-assign on or off, riders (add, deactivate, rotate PINs), dispatcher key rotation and browser alerts.
 
@@ -43,7 +47,7 @@ Small shops that deliver with their own staff usually run dispatch on phone call
 **Polish**
 - Responsive from a phone to a wide screen, light and dark themes, a reconnect banner when the live connection drops, and empty, loading and error states on every page, plus a 404.
 - Accessible charts: every chart has a table view and a keyboard-reachable tooltip, and status is always an icon and a word, never colour alone.
-- Fonts self-hosted with `@fontsource` (Bricolage Grotesque, Manrope, JetBrains Mono).
+- Fonts self-hosted with `@fontsource` (Archivo and Manrope).
 
 ## Screens
 
@@ -249,7 +253,7 @@ CI runs both engines against a `postgres:16` service.
 
 ## Deploy
 
-The repo includes a `render.yaml` blueprint for Render's free web service, which supports WebSockets. It builds with `npm ci && npm run build`, starts with `npm start` and runs the demo (`DEMO=1`). The free instance sleeps when idle and has no persistent disk, so the demo reseeds after a restart. For a real shop, set `DEMO` to `0` and either paste a PostgreSQL connection string into `DATABASE_URL` in Render's dashboard (the blueprint asks for it and never stores it; see [Storage](#storage)) or attach a disk and point `DATABASE_FILE` at it, and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (generate them once with `npx web-push generate-vapid-keys`) so push subscriptions survive restarts.
+The repo includes a `render.yaml` blueprint for Render's free web service, which supports WebSockets. It builds with `npm ci --include=dev && npm run build`, starts with `npm start` and runs the demo (`DEMO=1`). The free instance sleeps when idle and has no persistent disk, so the demo reseeds after a restart. For a real shop, set `DEMO` to `0` and either paste a PostgreSQL connection string into `DATABASE_URL` in Render's dashboard (the blueprint asks for it and never stores it; see [Storage](#storage)) or attach a disk and point `DATABASE_FILE` at it, and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (generate them once with `npx web-push generate-vapid-keys`) so push subscriptions survive restarts.
 
 A `Dockerfile` is included for any container host. It builds the client in one stage and runs as a non-root user with a health check on `/api/health`:
 

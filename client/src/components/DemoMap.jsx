@@ -135,7 +135,7 @@ function fitView(points, aspect, box, pad = 0.18, minW = 700) {
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w };
 }
 
-export default function DemoMap({ riders = [], drops = [], shop, paths = [], pick, onPick, focus, fitKey, onDropClick, onRiderClick, compact = false, label = 'Map of Demo town' }) {
+export default function DemoMap({ riders = [], drops = [], shop, paths = [], pick, onPick, focus, fitKey, onDropClick, onRiderClick, compact = false, still = false, label = 'Map of Demo town' }) {
   const t = useTown();
   const wrap = useRef(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -253,7 +253,7 @@ export default function DemoMap({ riders = [], drops = [], shop, paths = [], pic
 
   const s = upp; // marker scale
   return (
-    <div className={`map demo-map ${onPick ? 'map-picking' : ''} ${compact ? 'map-compact' : ''}`} ref={wrap} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+    <div className={`map demo-map ${onPick ? 'map-picking' : ''} ${compact ? 'map-compact' : ''} ${still ? 'map-still' : ''}`} ref={wrap} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       <svg viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <Base t={t} upp={Math.round(upp * 4) / 4 || 0.25} />
         <g className="dm-paths">
@@ -295,7 +295,7 @@ export default function DemoMap({ riders = [], drops = [], shop, paths = [], pic
             </span>
           );
         })()}
-        Demo town · fictional map
+        Demo town, a fictional map
       </div>
     </div>
   );

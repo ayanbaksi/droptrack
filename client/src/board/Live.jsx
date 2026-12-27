@@ -13,6 +13,7 @@ import { fmtMoney, fmtTime } from '../../../shared/format.js';
 import { ACTIVE, ON_BOARD, TERMINAL } from '../../../shared/status.js';
 import OrderDrawer from './OrderDrawer.jsx';
 import NewOrder from './NewOrder.jsx';
+import Arrivals from './Arrivals.jsx';
 import AutoAssignReport from './AutoAssignReport.jsx';
 
 const HOUR = 3600_000;
@@ -130,6 +131,7 @@ export default function Live({ creating = false }) {
       </section>
 
       <section className="map-pane" aria-label="Live map">
+        <div className="map-stage">
         <MapView
           mode={b.shop.mapMode}
           shop={b.shop}
@@ -142,7 +144,7 @@ export default function Live({ creating = false }) {
           onRiderClick={(id) => setSelRider((s) => (s === id ? null : id))}
           label={`Live map of ${b.shop.name}'s riders and drops`}
         />
-        <div className="map-overlay-top">{b.shop.isDemo && <DemoBadge>Demo town · simulated riders</DemoBadge>}</div>
+        <div className="map-overlay-top">{b.shop.isDemo && <DemoBadge>Demo town with simulated riders</DemoBadge>}</div>
         <div className="map-legend" aria-hidden="true">
           <span>
             <i className="ml-new" />
@@ -165,6 +167,8 @@ export default function Live({ creating = false }) {
             Route
           </span>
         </div>
+        </div>
+        <Arrivals tz={tz} orders={[...queue, ...active]} riders={b.riders} onOpen={(id) => navigate(`/board/orders/${id}?tab=${tab}`)} onMove={assign} />
       </section>
 
       <section className="rail rail-right" aria-label="Riders">
