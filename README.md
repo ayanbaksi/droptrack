@@ -2,13 +2,13 @@
 
 **Live delivery tracking for small shops that run their own riders.** A bakery, a pharmacy or a grocery with two to ten delivery riders gets three apps in one: a **dispatcher board** to take orders, batch them and watch every rider on a map; a **rider PWA** that lists the stops in order and shares location only during a delivery; and a **tracking link** for the customer, with no login, that shows a live ETA, the rider on the map and a 4-digit handoff code. Orders are batched with nearest neighbour + 2-opt, ETAs follow each rider's real speed, and a 50 m geofence marks the rider as arrived on its own.
 
-_Live demo link goes here after deploy._
+**Live demo:** https://droptrack-ldcm.onrender.com ([guided tour](https://droptrack-ldcm.onrender.com/?tour=1)). It is on a free plan, so the first visit can take up to a minute to wake it.
 
 The demo server (`DEMO=1`) runs **Sunrise Bakery** in a fictional town, with four simulated riders driving its streets, new orders arriving on a timer and 30 days of seeded history. Everything in it (the town, the shop, the customers) is made up, and every screen that shows simulated data says so.
 
-| Dispatcher board | Order detail |
+| Live board with parcels at risk | Replay of a whole day |
 | --- | --- |
-| ![The live board: open orders, the demo town map with riders and routes, and each rider's planned stops](docs/screenshots/board.png) | ![An order's drawer: actions, details, the handoff code, the tracking link and the timeline](docs/screenshots/order-detail.png) |
+| ![Live board with parcels at risk](docs/screenshots/board.jpg) | ![Replay of a whole day](docs/screenshots/replay.jpg) |
 
 ## Why it matters
 
@@ -51,17 +51,13 @@ Small shops that deliver with their own staff usually run dispatch on phone call
 
 ## Screens
 
-| Auto-assign report | Analytics |
+| Riders needed next week | Analytics |
 | --- | --- |
-| ![Auto-assign batched three new orders onto the rider at the shop and lists the cost for each rider](docs/screenshots/auto-assign.png) | ![30 days of deliveries per rider, on-time rate against a 90% target, and the rider table](docs/screenshots/analytics.png) |
+| ![Riders needed next week](docs/screenshots/shift-plan.jpg) | ![Analytics](docs/screenshots/analytics.jpg) |
 
-| Customer tracking | Delivered | Rider stops | Rider handoff |
-| --- | --- | --- | --- |
-| ![The tracking page with the rider at the door and the 4-digit code](docs/screenshots/tracking-phone.png) | ![A delivered order with the rating form and timeline](docs/screenshots/tracking-delivered.png) | ![The rider app: on delivery, today's totals, the map and the pickup](docs/screenshots/rider-stops.png) | ![The handoff keypad with two digits entered and five tries left](docs/screenshots/rider-handoff.png) |
-
-| Light theme | Home page |
+| Home page | Customer tracking |
 | --- | --- |
-| ![The dispatcher board in the light theme](docs/screenshots/board-light.png) | ![The landing page with a live map and the three apps](docs/screenshots/landing.png) |
+| ![Home page](docs/screenshots/landing.jpg) | ![Customer tracking](docs/screenshots/tracking.jpg) |
 
 ## How it works
 
