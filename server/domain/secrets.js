@@ -2,10 +2,20 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 const ALPHABET = 'abcdefghijkmnopqrstuvwxyz23456789'; // no l, 0, 1 – easy to read aloud
-export function randomString(n = 20, alphabet = ALPHABET) {
-  const bytes = randomBytes(n);
+// Map random bytes to `alphabet` with rejection sampling. Plain `byte % len` is biased
+// unless len divides 256: with a 33- or 31-character alphabet the earliest characters come
+// up ~14% more often than the last few. These are security tokens, so draw uniformly by
+// discarding the few bytes at or above the largest whole multiple of len. `bytesFn` is
+// injectable for tests and defaults to a CSPRNG.
+export function randomString(n = 20, alphabet = ALPHABET, bytesFn = randomBytes) {
+  const len = alphabet.length;
+  const limit = 256 - (256 % len); // bytes at or above this would skew the distribution
   let s = '';
-  for (let i = 0; i < n; i++) s += alphabet[bytes[i] % alphabet.length];
+  while (s.length < n) {
+    for (const b of bytesFn(n - s.length)) {
+      if (b < limit && s.length < n) s += alphabet[b % len];
+    }
+  }
   return s;
 }
 export const newId = (prefix) => `${prefix}_${randomString(14)}`;
