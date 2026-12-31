@@ -15,7 +15,7 @@ export function useLive({ join, payload, onJoined, on = {}, enabled = true }) {
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const s = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 5000 });
+    const s = io({ transports: ['websocket', 'polling'], tryAllTransports: true, reconnectionDelayMax: 5000 });
     let timer = null;
     let wasLive = false;
     s.on('connect', () => {
