@@ -6,9 +6,16 @@ import { dayKey, fmtDayTime } from '../../shared/format.js';
 const DAY = 86400_000;
 
 export function daysBack(now, days, tz) {
+  // Walk back by calendar day in the shop's zone. Stepping by a fixed 24 h instead would
+  // skip or repeat a local day across a DST change (a 23 h or 25 h day): the repeat then
+  // collapses under de-duplication and the window silently loses a day, dropping its orders.
+  const [y, m, d] = dayKey(now, tz).split('-').map(Number);
   const out = [];
-  for (let i = days - 1; i >= 0; i--) out.push(dayKey(now - i * DAY, tz));
-  return [...new Set(out)];
+  for (let i = days - 1; i >= 0; i--) {
+    const dt = new Date(Date.UTC(y, m - 1, d - i));
+    out.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`);
+  }
+  return out;
 }
 
 export async function shopAnalytics({ store, shop, now, days = 30 }) {

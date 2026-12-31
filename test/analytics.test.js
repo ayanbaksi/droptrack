@@ -28,6 +28,16 @@ test('daysBack lists local days, oldest first', () => {
   assert.deepEqual(d, ['2026-12-14', '2026-12-15', '2026-12-16']);
 });
 
+test('daysBack keeps exactly N consecutive days across a DST change', () => {
+  // Just past local midnight the morning after US fall-back (a 25 h local day). Stepping by a
+  // fixed 24 h used to land twice on the same date, so de-duplication dropped a day.
+  const now = Date.parse('2025-11-03T04:30:00Z'); // 2025-11-02, 23:30 America/New_York
+  const d = daysBack(now, 5, 'America/New_York');
+  assert.deepEqual(d, ['2025-10-29', '2025-10-30', '2025-10-31', '2025-11-01', '2025-11-02']);
+  assert.equal(new Set(d).size, 5);
+  assert.equal(d.at(-1), '2025-11-02'); // ends on the local "today"
+});
+
 test('CSV cells are quoted and spreadsheet formulas are neutralised', () => {
   assert.equal(csvCell('plain'), 'plain');
   assert.equal(csvCell('a,b'), '"a,b"');
